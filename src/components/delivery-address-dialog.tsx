@@ -27,6 +27,7 @@ interface AddressDialogProps {
   deliveryAddresses: ReturnType<typeof useDeliveryAddresses>
   selectedAddress?: Address
   onSelect: (id: string) => void
+  selectionDescription?: string
 }
 
 export function DeliveryAddressDialog({
@@ -34,6 +35,7 @@ export function DeliveryAddressDialog({
   deliveryAddresses: { addresses, saveAddress },
   selectedAddress,
   onSelect,
+  selectionDescription = "Choose where you’d like this order delivered.",
 }: AddressDialogProps) {
   const [isOpen, setOpen] = useState(false)
   const [isAdding, setAdding] = useState(false)
@@ -80,7 +82,7 @@ export function DeliveryAddressDialog({
           description={
             isAdding
               ? "Save this address to your account for future orders."
-              : "Choose where you’d like this order delivered."
+              : selectionDescription
           }
         >
           {isAdding ? (
