@@ -11,10 +11,14 @@ import type {
 type ProductRow = Tables<"products">
 type ProductImageRow = Tables<"product_images">
 type ProductWithImages = ProductRow & { product_images: ProductImageRow[] }
+type ProductImageFields = Pick<
+  ProductImageRow,
+  "id" | "storage_path" | "alt_text" | "is_primary" | "sort_order"
+>
 
 const productSelection = "*, product_images(*)" as const
 
-function mapImage(image: ProductImageRow): ProductImageResponse {
+function mapImage(image: ProductImageFields): ProductImageResponse {
   return {
     id: image.id,
     type: "image",
@@ -27,8 +31,8 @@ function mapImage(image: ProductImageRow): ProductImageResponse {
   }
 }
 
-function orderedImages(product: ProductWithImages) {
-  return [...product.product_images]
+function orderedImages(images: readonly ProductImageFields[]) {
+  return [...images]
     .sort(
       (left, right) =>
         Number(right.is_primary) - Number(left.is_primary) ||
@@ -38,8 +42,15 @@ function orderedImages(product: ProductWithImages) {
     .map(mapImage)
 }
 
-export function mapProductSummary(product: ProductWithImages): ProductSummaryResponse {
-  const images = orderedImages(product)
+export function getPrimaryProductImage(
+  images: readonly ProductImageFields[]
+): ProductImageResponse | null {
+  return orderedImages(images)[0] ?? null
+}
+
+export function mapProductSummary(
+  product: ProductWithImages
+): ProductSummaryResponse {
   return {
     id: product.id,
     slug: product.slug,
@@ -47,12 +58,12 @@ export function mapProductSummary(product: ProductWithImages): ProductSummaryRes
     description: product.description,
     price: Number(product.price),
     isFeatured: product.is_featured,
-    image: images[0] ?? null,
+    image: getPrimaryProductImage(product.product_images),
   }
 }
 
 function mapDetail(product: ProductWithImages): ProductDetailResponse {
-  const images = orderedImages(product)
+  const images = orderedImages(product.product_images)
   return {
     ...mapProductSummary(product),
     image: images[0] ?? null,
