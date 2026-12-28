@@ -23,7 +23,9 @@ vi.mock("../src/client/supabaseClient.js", () => ({
 vi.mock("../src/services/notifications.js", () => ({
   sendOrderConfirmation: mocks.sendConfirmation,
 }))
-vi.mock("../src/env.js", () => ({ env: { stripeWebhookSecret: "whsec_test" } }))
+vi.mock("../src/env.js", () => ({
+  env: { stripeWebhookSecret: "whsec_test", timezone: "Asia/Kuala_Lumpur" },
+}))
 vi.mock("../src/client/stripeClient.js", async () => {
   const { default: StripeClient } = await import("stripe")
   const client = new StripeClient("sk_test_dummy")
