@@ -10,7 +10,7 @@ insert into public.orders (
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912002', 'cs_test_retry', 'pi_test_decline', 'attempt_failed', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912002', 'cs_test_retry', 'pi_test_decline', 'attempt_failed', 15000, 'myr', null
 );
 select is(
   (select array[status, payment_status, stripe_payment_intent_id, cancellation_reason]
@@ -20,7 +20,7 @@ select is(
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912002', 'cs_test_retry', 'pi_test_decline', 'attempt_failed', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912002', 'cs_test_retry', 'pi_test_decline', 'attempt_failed', 15000, 'myr', null
 );
 select is(
   (select array[status, payment_status, stripe_checkout_session_id] from public.orders where order_number = -912002),
@@ -29,15 +29,15 @@ select is(
 
 -- A later attempt can succeed with a different PaymentIntent on the same checkout.
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912002', 'cs_test_retry', 'pi_test_retry', 'paid', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912002', 'cs_test_retry', 'pi_test_retry', 'paid', 15000, 'myr', 'fpx'
 );
 select is(
-  (select array[status, payment_status, stripe_checkout_session_id, stripe_payment_intent_id, cancellation_reason]
+  (select array[status, payment_status, stripe_checkout_session_id, stripe_payment_intent_id, payment_method, cancellation_reason]
    from public.orders
    where id = '00000000-0000-4000-8000-000000912002'
      and checkout_key = '10000000-0000-4000-8000-000000912002'),
-  array['confirmed', 'paid', 'cs_test_retry', 'pi_test_retry', null],
-  'A successful retry confirms the original order, checkout key and session'
+  array['confirmed', 'paid', 'cs_test_retry', 'pi_test_retry', 'fpx', null],
+  'A successful FPX retry confirms the original order, checkout key and session'
 );
 
 select * from finish();

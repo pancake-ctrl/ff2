@@ -152,6 +152,7 @@ export async function applyPaymentTransition(transition: PaymentTransition): Pro
     p_order_id: transition.orderId,
     p_session_id: transition.sessionId,
     p_payment_intent_id: transition.paymentIntentId,
+    p_payment_method: transition.paymentMethod,
     p_event: transition.action,
     p_amount_total: transition.amountTotalMinor,
     p_currency: transition.currency,

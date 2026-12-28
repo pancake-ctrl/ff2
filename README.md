@@ -15,27 +15,27 @@ docker ps --filter "name=ff2-be"
 
 ## Dev Bind Mount
 docker run -it --name ff2-be-dev \
-  --env-file .env \
+  --env-file be/.env \
   -p 8443:8443 \
   -d \
   --user node \
   --tmpfs /app/logs:uid=1000,gid=1000,mode=0755 \
-  -v "$PWD/src:/app/src:ro" \
-  -v "$PWD/tsconfig.json:/app/tsconfig.json:ro" \
+  -v "$PWD/be/src:/app/src:ro" \
+  -v "$PWD/be/tsconfig.json:/app/tsconfig.json:ro" \
   ff2-be:dev npm run dev
 
 ## Supabse CLI Commands
 
-npx supabase init
-npx supabase start
-npx supabase migration new add_products
-npx supabase migration list
-npx supabase db reset
-npx supabase db push
-npx supabase status
-npx supabase gen types typescript --local > src/types/supabase.generated.ts
-npx supabase login
-npx supabase link --project-ref your-project-ref
+supabase init
+supabase start
+supabase migration new add_products
+supabase migration list
+supabase db reset
+supabase db push
+supabase status
+supabase gen types typescript --local > src/types/supabase.generated.ts
+supabase login
+supabase link --project-ref your-project-ref
 
 ## Cart and checkout
 

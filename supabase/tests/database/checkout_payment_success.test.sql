@@ -1,6 +1,6 @@
 begin;
 set local role service_role;
-select plan(7);
+select plan(8);
 
 -- Explicit test numbers avoid advancing the order sequence, even on rollback.
 insert into public.orders (
@@ -10,27 +10,27 @@ insert into public.orders (
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr', 'card'
 );
 select is(
-  (select array[status, payment_status, stripe_payment_intent_id, cancellation_reason]
+  (select array[status, payment_status, stripe_payment_intent_id, payment_method, cancellation_reason]
    from public.orders where order_number = -912001),
-  array['confirmed', 'paid', 'pi_test_success', null],
-  'Payment confirms the order and stores its PaymentIntent'
+  array['confirmed', 'paid', 'pi_test_success', 'card', null],
+  'Payment confirms the order and stores its PaymentIntent and method'
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr', 'card'
 );
 select is(
-  (select array[status, payment_status, stripe_payment_intent_id]
+  (select array[status, payment_status, stripe_payment_intent_id, payment_method]
    from public.orders where order_number = -912001),
-  array['confirmed', 'paid', 'pi_test_success'],
-  'A duplicate payment preserves the confirmed order and intent'
+  array['confirmed', 'paid', 'pi_test_success', 'card'],
+  'A duplicate payment preserves the confirmed order, intent and method'
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'attempt_failed', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'attempt_failed', 15000, 'myr', null
 );
 select is(
   (select payment_status from public.orders where order_number = -912001),
@@ -38,7 +38,7 @@ select is(
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'failed', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'failed', 15000, 'myr', null
 );
 select is(
   (select array[status, payment_status, cancellation_reason] from public.orders where order_number = -912001),
@@ -46,7 +46,7 @@ select is(
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912001', 'cs_test_success', null, 'expired', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912001', 'cs_test_success', null, 'expired', 15000, 'myr', null
 );
 select is(
   (select array[status, payment_status, cancellation_reason] from public.orders where order_number = -912001),
@@ -55,7 +55,7 @@ select is(
 
 update public.orders set status = 'shipped' where order_number = -912001;
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr', 'card'
 );
 select is(
   (select array[status, payment_status] from public.orders where order_number = -912001),
@@ -64,11 +64,24 @@ select is(
 
 update public.orders set payment_status = 'refunded' where order_number = -912001;
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912001', 'cs_test_success', 'pi_test_success', 'paid', 15000, 'myr', 'card'
 );
 select is(
   (select array[status, payment_status] from public.orders where order_number = -912001),
   array['shipped', 'refunded'], 'A duplicate payment preserves a refund'
+);
+
+insert into public.orders (
+  id, order_number, payment_status, currency, subtotal, grand_total, stripe_checkout_session_id
+) overriding system value values (
+  '00000000-0000-4000-8000-000000912008', -912008, 'pending', 'myr', 0, 0, 'cs_test_free'
+);
+select public.apply_checkout_event(
+  '00000000-0000-4000-8000-000000912008', 'cs_test_free', null, 'paid', 0, 'myr', null
+);
+select is(
+  (select array[status, payment_status, payment_method] from public.orders where order_number = -912008),
+  array['confirmed', 'paid', null], 'A free checkout has no payment method'
 );
 
 select * from finish();

@@ -275,7 +275,7 @@ isOneToOne: false
 { Args: { "p_items": Json,"p_merge_id"?: string,"p_user_id": string }; Returns: undefined
                            },
 "apply_checkout_event":
-{ Args: { "p_amount_total": number,"p_currency": string,"p_event": string,"p_order_id": string,"p_payment_intent_id": string,"p_session_id": string }; Returns: undefined
+{ Args: { "p_amount_total": number,"p_currency": string,"p_event": string,"p_order_id": string,"p_payment_intent_id": string,"p_payment_method": string,"p_session_id": string }; Returns: undefined
                            },
 "create_checkout_order":
 { Args: { "p_address_id": string,"p_buyer": string,"p_cart_updated_at": string,"p_code_id": string,"p_credit_days": number,"p_currency": string,"p_discount": number,"p_email": string,"p_items": Json,"p_quote_id": string,"p_stripe_params": Json,"p_subtotal": number }; Returns: string

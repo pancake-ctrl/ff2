@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(10);
 
 insert into public.orders (
   id, order_number, payment_status, currency, subtotal, grand_total,
@@ -12,47 +12,59 @@ insert into public.orders (
 set local role service_role;
 select throws_ok(
   $$select public.apply_checkout_event(
-    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 14999, 'myr'
+    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 14999, 'myr', 'card'
   )$$,
   'P0001', 'Checkout amount or currency does not match order', 'Reject an amount short by one sen'
 );
 select throws_ok(
   $$select public.apply_checkout_event(
-    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'usd'
+    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'usd', 'card'
   )$$,
   'P0001', 'Checkout amount or currency does not match order', 'Reject a different currency'
 );
 select throws_ok(
   $$select public.apply_checkout_event(
-    '00000000-0000-4000-8000-000000912006', 'cs_wrong', 'pi_test_validation', 'paid', 15000, 'myr'
+    '00000000-0000-4000-8000-000000912006', 'cs_wrong', 'pi_test_validation', 'paid', 15000, 'myr', 'card'
   )$$,
   'P0001', 'Checkout session does not match order', 'Reject a different Checkout Session'
 );
 select throws_ok(
   $$select public.apply_checkout_event(
-    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_wrong', 'paid', 15000, 'myr'
+    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_wrong', 'paid', 15000, 'myr', 'card'
   )$$,
   'P0001', 'Payment intent does not match order', 'Reject a different PaymentIntent'
 );
 select throws_ok(
   $$select public.apply_checkout_event(
-    '00000000-0000-4000-8000-000000912007', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr'
+    '00000000-0000-4000-8000-000000912007', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr', 'card'
   )$$,
   'P0001', 'Order not found', 'Reject an unknown order ID'
+);
+select throws_ok(
+  $$select public.apply_checkout_event(
+    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr', null
+  )$$,
+  'P0001', 'Invalid checkout payment method', 'Reject a paid checkout without a payment method'
+);
+select throws_ok(
+  $$select public.apply_checkout_event(
+    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr', 'cash'
+  )$$,
+  'P0001', 'Invalid checkout payment method', 'Reject an unsupported payment method'
 );
 
 -- Valid arguments ensure that only RPC permissions should block these calls.
 set local role anon;
 select throws_ok(
   $$select public.apply_checkout_event(
-    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr'
+    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr', 'card'
   )$$,
   '42501', 'permission denied for function apply_checkout_event', 'Anonymous clients cannot record payments'
 );
 set local role authenticated;
 select throws_ok(
   $$select public.apply_checkout_event(
-    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr'
+    '00000000-0000-4000-8000-000000912006', 'cs_test_validation', 'pi_test_validation', 'paid', 15000, 'myr', 'card'
   )$$,
   '42501', 'permission denied for function apply_checkout_event', 'Signed-in clients cannot record payments'
 );

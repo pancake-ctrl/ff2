@@ -55,6 +55,19 @@ export function retrieveStripeSession(sessionId: string): Promise<Stripe.Checkou
   return stripeClient.checkout.sessions.retrieve(sessionId)
 }
 
+export async function retrieveStripePaymentMethodType(intentId: string): Promise<"card" | "fpx"> {
+  const intent = await stripeClient.paymentIntents.retrieve(intentId, {
+    expand: ["payment_method"],
+  })
+  const paymentMethod = intent.payment_method
+  if (!paymentMethod || typeof paymentMethod === "string") {
+    throw new Error("PaymentIntent is missing its payment method")
+  }
+  if (paymentMethod.type === "card") return "card"
+  if (paymentMethod.type === "fpx") return "fpx"
+  throw new Error(`Unsupported checkout payment method: ${paymentMethod.type}`)
+}
+
 export async function findStripeSessionForIntent(
   intentId: string
 ): Promise<Stripe.Checkout.Session | undefined> {
