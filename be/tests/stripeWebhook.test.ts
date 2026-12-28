@@ -2,13 +2,17 @@ import Stripe from "stripe"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Request, Response } from "express"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), listSessions: vi.fn() }))
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), listSessions: vi.fn(), retrieveIntent: vi.fn() }))
 vi.mock("../src/client/supabaseClient.js", () => ({ supabase: { rpc: mocks.rpc } }))
 vi.mock("../src/env.js", () => ({ env: { stripeWebhookSecret: "whsec_test" } }))
 vi.mock("../src/client/stripeClient.js", async () => {
   const { default: StripeClient } = await import("stripe")
   const client = new StripeClient("sk_test_dummy")
-  return { stripeClient: { webhooks: client.webhooks, checkout: { sessions: { list: mocks.listSessions } } } }
+  return { stripeClient: {
+    webhooks: client.webhooks,
+    checkout: { sessions: { list: mocks.listSessions } },
+    paymentIntents: { retrieve: mocks.retrieveIntent },
+  } }
 })
 
 import { stripeWebhookRouter } from "../src/routes/stripeWebhook.js"
@@ -49,6 +53,7 @@ describe("Stripe webhook", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.rpc.mockResolvedValue({ error: null })
+    mocks.retrieveIntent.mockResolvedValue({ payment_method: { type: "card" } })
   })
 
   it("rejects invalid signatures", async () => {
@@ -63,10 +68,21 @@ describe("Stripe webhook", () => {
       p_order_id: "order-123",
       p_session_id: "cs_test",
       p_payment_intent_id: "pi_test",
+      p_payment_method: "card",
       p_event: "paid",
       p_amount_total: 15000,
       p_currency: "myr",
     })
+    expect(response.sendStatus).toHaveBeenCalledWith(200)
+    expect(mocks.retrieveIntent).toHaveBeenCalledWith("pi_test", { expand: ["payment_method"] })
+  })
+
+  it("records FPX as the selected payment method", async () => {
+    mocks.retrieveIntent.mockResolvedValue({ payment_method: { type: "fpx" } })
+    const response = await send("checkout.session.completed")
+    expect(mocks.rpc).toHaveBeenCalledWith("apply_checkout_event", expect.objectContaining({
+      p_event: "paid", p_payment_method: "fpx",
+    }))
     expect(response.sendStatus).toHaveBeenCalledWith(200)
   })
 
@@ -74,7 +90,9 @@ describe("Stripe webhook", () => {
     await send("checkout.session.completed", "unpaid")
     expect(mocks.rpc).not.toHaveBeenCalled()
     await send("checkout.session.async_payment_succeeded")
-    expect(mocks.rpc).toHaveBeenCalledWith("apply_checkout_event", expect.objectContaining({ p_event: "paid" }))
+    expect(mocks.rpc).toHaveBeenCalledWith("apply_checkout_event", expect.objectContaining({
+      p_event: "paid", p_payment_method: "card",
+    }))
   })
 
   it("accepts no payment required only for a zero-total checkout", async () => {
@@ -82,8 +100,9 @@ describe("Stripe webhook", () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
     await send("checkout.session.completed", "no_payment_required", true, 0)
     expect(mocks.rpc).toHaveBeenCalledWith("apply_checkout_event", expect.objectContaining({
-      p_event: "paid", p_amount_total: 0, p_payment_intent_id: null,
+      p_event: "paid", p_amount_total: 0, p_payment_intent_id: null, p_payment_method: null,
     }))
+    expect(mocks.retrieveIntent).not.toHaveBeenCalled()
   })
 
   it("records a declined attempt against the existing session and accepts a later payment", async () => {
@@ -95,7 +114,7 @@ describe("Stripe webhook", () => {
     expect(mocks.listSessions).toHaveBeenCalledWith({ payment_intent: "pi_test", limit: 1 })
     expect(mocks.rpc).toHaveBeenCalledWith("apply_checkout_event", {
       p_order_id: "order-123", p_session_id: "cs_test", p_payment_intent_id: "pi_test",
-      p_event: "attempt_failed", p_amount_total: 15000, p_currency: "myr",
+      p_payment_method: null, p_event: "attempt_failed", p_amount_total: 15000, p_currency: "myr",
     })
     expect(response.sendStatus).toHaveBeenCalledWith(200)
     await send("checkout.session.completed")
@@ -117,6 +136,31 @@ describe("Stripe webhook", () => {
   ])("records %s as %s", async (event, action) => {
     await send(event, "unpaid")
     expect(mocks.rpc).toHaveBeenCalledWith("apply_checkout_event", expect.objectContaining({ p_event: action }))
+    expect(mocks.retrieveIntent).not.toHaveBeenCalled()
+  })
+
+  it("retries a paid event when Stripe has no payment method yet", async () => {
+    mocks.retrieveIntent.mockResolvedValue({ payment_method: null })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const response = await send("checkout.session.completed")
+      expect(response.sendStatus).toHaveBeenCalledWith(500)
+      expect(mocks.rpc).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it("does not record an unsupported payment method", async () => {
+    mocks.retrieveIntent.mockResolvedValue({ payment_method: { type: "alipay" } })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const response = await send("checkout.session.completed")
+      expect(response.sendStatus).toHaveBeenCalledWith(500)
+      expect(mocks.rpc).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it("keeps missing orders retryable for Stripe", async () => {

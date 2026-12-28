@@ -1,5 +1,5 @@
 import type Stripe from "stripe"
-import { findStripeSessionForIntent } from "../payments/stripeCheckout.js"
+import { findStripeSessionForIntent, retrieveStripePaymentMethodType } from "../payments/stripeCheckout.js"
 import { applyPaymentTransition } from "../repositories/orders.js"
 import type { PaymentTransition } from "../types/checkout.js"
 
@@ -69,10 +69,18 @@ export async function processPaymentEvent(
     typeof session.payment_intent === "string"
       ? session.payment_intent
       : (session.payment_intent?.id ?? null)
+  if (action === "paid" && session.amount_total > 0 && !paymentIntentId) {
+    throw new Error("Paid checkout is missing its PaymentIntent")
+  }
+  const paymentMethod =
+    action === "paid" && session.amount_total > 0 && paymentIntentId
+      ? await retrieveStripePaymentMethodType(paymentIntentId)
+      : null
   await applyPaymentTransition({
     orderId,
     sessionId: session.id,
     paymentIntentId,
+    paymentMethod,
     action,
     amountTotalMinor: session.amount_total,
     currency: session.currency,

@@ -66,6 +66,7 @@ export interface PaymentTransition {
   orderId: string
   sessionId: string
   paymentIntentId: string | null
+  paymentMethod: "card" | "fpx" | null
   action: "attempt_failed" | "paid" | "failed" | "expired"
   amountTotalMinor: number
   currency: string

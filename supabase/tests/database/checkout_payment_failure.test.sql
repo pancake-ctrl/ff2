@@ -10,7 +10,7 @@ insert into public.orders (
   ('00000000-0000-4000-8000-000000912005', -912005, 'pending', 'myr', 150, 150, 'cs_test_async');
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912003', 'cs_test_expiry', null, 'expired', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912003', 'cs_test_expiry', null, 'expired', 15000, 'myr', null
 );
 select is(
   (select array[status, payment_status, cancellation_reason] from public.orders where order_number = -912003),
@@ -18,10 +18,10 @@ select is(
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912004', 'cs_test_decline_expiry', 'pi_test_expiry', 'attempt_failed', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912004', 'cs_test_decline_expiry', 'pi_test_expiry', 'attempt_failed', 15000, 'myr', null
 );
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912004', 'cs_test_decline_expiry', null, 'expired', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912004', 'cs_test_decline_expiry', null, 'expired', 15000, 'myr', null
 );
 select is(
   (select array[status, payment_status, cancellation_reason] from public.orders where order_number = -912004),
@@ -29,7 +29,7 @@ select is(
 );
 
 select public.apply_checkout_event(
-  '00000000-0000-4000-8000-000000912005', 'cs_test_async', 'pi_test_async', 'failed', 15000, 'myr'
+  '00000000-0000-4000-8000-000000912005', 'cs_test_async', 'pi_test_async', 'failed', 15000, 'myr', null
 );
 select is(
   (select array[status, payment_status, cancellation_reason, stripe_payment_intent_id]

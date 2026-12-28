@@ -36,11 +36,11 @@ overriding system value values (
 insert into public.order_items (order_id, product_id, product_name, unit_price, quantity)
 values ('00000000-0000-4000-8000-000000903006', '00000000-0000-4000-8000-000000903003', 'A', 10, 2);
 
-select public.apply_checkout_event('00000000-0000-4000-8000-000000903006','cs_cart_test',null,'attempt_failed',2000,'myr');
+select public.apply_checkout_event('00000000-0000-4000-8000-000000903006','cs_cart_test',null,'attempt_failed',2000,'myr', null);
 select is((select sum(quantity) from public.cart_items where user_id = '00000000-0000-4000-8000-000000903001'),
   6::bigint, 'Failed payment retains the entire cart');
-select public.apply_checkout_event('00000000-0000-4000-8000-000000903006','cs_cart_test',null,'paid',2000,'myr');
-select public.apply_checkout_event('00000000-0000-4000-8000-000000903006','cs_cart_test',null,'paid',2000,'myr');
+select public.apply_checkout_event('00000000-0000-4000-8000-000000903006','cs_cart_test','pi_cart_test','paid',2000,'myr', 'card');
+select public.apply_checkout_event('00000000-0000-4000-8000-000000903006','cs_cart_test','pi_cart_test','paid',2000,'myr', 'card');
 select is((select array_agg(quantity order by product_id) from public.cart_items where user_id = '00000000-0000-4000-8000-000000903001'),
   array[3,1], 'Confirmation subtracts purchased quantities once, preserving other products');
 

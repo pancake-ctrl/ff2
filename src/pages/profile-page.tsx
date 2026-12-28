@@ -72,7 +72,8 @@ function OrderHistory({ userId }: { userId: string | undefined }) {
     refetch,
     isFetching,
   } = useOrders(userId)
-  const filteredOrders = orders?.filter((order) => {
+  const visibleOrders = orders?.filter((order) => order.status !== "pending")
+  const filteredOrders = visibleOrders?.filter((order) => {
     if (activeTab === "all") return true
     if (activeTab === "in-progress") {
       return ["confirmed", "processing", "shipped"].includes(
@@ -215,7 +216,7 @@ function OrderHistory({ userId }: { userId: string | undefined }) {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {orders?.length
+              {visibleOrders?.length
                 ? `No ${orderTabs.find((tab) => tab.id === activeTab)?.label.toLowerCase()} orders yet.`
                 : "You have no orders yet."}
             </p>
