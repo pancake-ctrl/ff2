@@ -8,17 +8,17 @@ docker run --it -d --name ff2-be --env-file .env.production -p 8443:8443 ff2-be:
 
 docker build -f dockerfile --target dependencies -t ff2-be:dev .
 
-docker logs -f ff2-be
+docker logs -f ff2-be-dev
 
 docker ps --filter "name=ff2-be"
 
 
 ## Dev Bind Mount
+  docker build -f be/dockerfile --target dependencies -t ff2-be:dev be
+docker stop ff2-be-dev
+docker rm ff2-be-dev
 docker run -it --name ff2-be-dev \
-  --env-file be/.env \
-  -p 8443:8443 \
-  -d \
-  --user node \
+  --env-file be/.env -p 8443:8443 -d --user node \
   --tmpfs /app/logs:uid=1000,gid=1000,mode=0755 \
   -v "$PWD/be/src:/app/src:ro" \
   -v "$PWD/be/tsconfig.json:/app/tsconfig.json:ro" \

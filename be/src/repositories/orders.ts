@@ -14,6 +14,35 @@ interface InsertedOrder {
   credit_terms_days: number | null
 }
 
+interface OrderBuyerContact {
+  fullName: string
+  email: string
+  orderPlacedAt: string
+}
+
+export async function getOrderBuyerContact(orderId: string): Promise<OrderBuyerContact> {
+  const { data: order, error } = await supabase
+    .from("orders")
+    .select("customer_id, created_at")
+    .eq("id", orderId)
+    .single<{ customer_id: string | null; created_at: string }>()
+
+  if (error) throw error
+  if (!order.customer_id) throw new Error("Order buyer is missing")
+
+  const { data, error: userError } = await supabase.auth.admin.getUserById(order.customer_id)
+  if (userError) throw userError
+  const user = data.user
+  const email = user?.email?.trim()
+  if (!email) throw new Error("Order buyer email is missing")
+
+  const metadata = user?.user_metadata
+  const fullName = [metadata?.full_name, metadata?.name].find(
+    (value): value is string => typeof value === "string" && value.trim().length > 0
+  )?.trim() ?? ""
+  return { email, fullName, orderPlacedAt: order.created_at }
+}
+
 export async function findCheckout(key: string): Promise<ExistingCheckout | null> {
   const { data: existingOrder, error } = await supabase
     .from("orders")
