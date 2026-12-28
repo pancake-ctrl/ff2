@@ -1,12 +1,20 @@
 import type Stripe from "stripe"
 import { findStripeSessionForIntent, retrieveStripePaymentMethodType } from "../payments/stripeCheckout.js"
-import { applyPaymentTransition } from "../repositories/orders.js"
+import { applyPaymentTransition, getOrderBuyerContact } from "../repositories/orders.js"
 import type { PaymentTransition } from "../types/checkout.js"
+import { sendOrderConfirmation } from "./notifications.js"
+import { env } from "../env.js"
 
 interface PaymentEvent {
   session: Stripe.Checkout.Session
   action: PaymentTransition["action"]
 }
+
+const orderDateFormatter = new Intl.DateTimeFormat("en-MY", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: env.timezone,
+})
 
 async function resolvePaymentEvent(event: Stripe.Event): Promise<PaymentEvent | null> {
   switch (event.type) {
@@ -85,6 +93,19 @@ export async function processPaymentEvent(
     amountTotalMinor: session.amount_total,
     currency: session.currency,
   })
+
+  if (action === "paid") {
+    const { email, fullName, orderPlacedAt } = await getOrderBuyerContact(orderId)
+    const formattedOrderPlacedAt = orderDateFormatter.format(new Date(orderPlacedAt))
+    await sendOrderConfirmation(
+      email,
+      fullName,
+      orderId,
+      session.amount_total / 100,
+      formattedOrderPlacedAt
+    )
+  }
+
   console.log("Stripe checkout event processed", { eventId: event.id, orderId, action })
   return "applied"
 }

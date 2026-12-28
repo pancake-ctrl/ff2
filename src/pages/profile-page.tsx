@@ -154,7 +154,7 @@ function OrderHistory({ userId }: { userId: string | undefined }) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">
-                        Order #{order.order_number}
+                        Order #{order.id}
                       </h2>
                       <time
                         dateTime={order.created_at}

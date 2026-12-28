@@ -2,8 +2,27 @@ import Stripe from "stripe"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Request, Response } from "express"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), listSessions: vi.fn(), retrieveIntent: vi.fn() }))
-vi.mock("../src/client/supabaseClient.js", () => ({ supabase: { rpc: mocks.rpc } }))
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  from: vi.fn(),
+  select: vi.fn(),
+  eq: vi.fn(),
+  single: vi.fn(),
+  getUserById: vi.fn(),
+  sendConfirmation: vi.fn(),
+  listSessions: vi.fn(),
+  retrieveIntent: vi.fn(),
+}))
+vi.mock("../src/client/supabaseClient.js", () => ({
+  supabase: {
+    rpc: mocks.rpc,
+    from: mocks.from,
+    auth: { admin: { getUserById: mocks.getUserById } },
+  },
+}))
+vi.mock("../src/services/notifications.js", () => ({
+  sendOrderConfirmation: mocks.sendConfirmation,
+}))
 vi.mock("../src/env.js", () => ({ env: { stripeWebhookSecret: "whsec_test" } }))
 vi.mock("../src/client/stripeClient.js", async () => {
   const { default: StripeClient } = await import("stripe")
@@ -53,6 +72,18 @@ describe("Stripe webhook", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.rpc.mockResolvedValue({ error: null })
+    mocks.from.mockReturnValue({ select: mocks.select })
+    mocks.select.mockReturnValue({ eq: mocks.eq })
+    mocks.eq.mockReturnValue({ single: mocks.single })
+    mocks.single.mockResolvedValue({
+      data: { customer_id: "user-123", created_at: "2026-12-28T08:29:24.000Z" },
+      error: null,
+    })
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { email: "buyer@example.test", user_metadata: { full_name: "Buyer Name" } } },
+      error: null,
+    })
+    mocks.sendConfirmation.mockResolvedValue(undefined)
     mocks.retrieveIntent.mockResolvedValue({ payment_method: { type: "card" } })
   })
 
@@ -75,6 +106,30 @@ describe("Stripe webhook", () => {
     })
     expect(response.sendStatus).toHaveBeenCalledWith(200)
     expect(mocks.retrieveIntent).toHaveBeenCalledWith("pi_test", { expand: ["payment_method"] })
+    expect(mocks.from).toHaveBeenCalledWith("orders")
+    expect(mocks.select).toHaveBeenCalledWith("customer_id, created_at")
+    expect(mocks.eq).toHaveBeenCalledWith("id", "order-123")
+    expect(mocks.getUserById).toHaveBeenCalledWith("user-123")
+    expect(mocks.sendConfirmation).toHaveBeenCalledWith(
+      "buyer@example.test", "Buyer Name", "order-123", 150, "28 Dec 2026, 4:29 pm"
+    )
+  })
+
+  it("returns 500 when the confirmation email fails", async () => {
+    mocks.sendConfirmation.mockRejectedValueOnce(new Error("Email provider unavailable"))
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const response = await send("checkout.session.completed")
+      expect(response.sendStatus).toHaveBeenCalledWith(500)
+      expect(response.sendStatus).not.toHaveBeenCalledWith(200)
+      expect(log).toHaveBeenCalledWith(
+        "Failed to process Stripe checkout event",
+        "evt_test",
+        expect.any(Error)
+      )
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it("records FPX as the selected payment method", async () => {
@@ -137,6 +192,7 @@ describe("Stripe webhook", () => {
     await send(event, "unpaid")
     expect(mocks.rpc).toHaveBeenCalledWith("apply_checkout_event", expect.objectContaining({ p_event: action }))
     expect(mocks.retrieveIntent).not.toHaveBeenCalled()
+    expect(mocks.sendConfirmation).not.toHaveBeenCalled()
   })
 
   it("retries a paid event when Stripe has no payment method yet", async () => {
@@ -180,5 +236,20 @@ describe("Stripe webhook", () => {
     const response = await send("checkout.session.completed")
     expect(response.sendStatus).toHaveBeenCalledWith(500)
     log.mockRestore()
+  })
+
+  it("does not send a confirmation when the buyer account has no email", async () => {
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { email: "", user_metadata: { full_name: "Buyer Name" } } },
+      error: null,
+    })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const response = await send("checkout.session.completed")
+      expect(response.sendStatus).toHaveBeenCalledWith(500)
+      expect(mocks.sendConfirmation).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
   })
 })

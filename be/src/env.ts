@@ -30,4 +30,9 @@ export const env = {
   stripeSecretKey: process.env.STRIPE_SECRET_KEY,
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   paymentCurrency: process.env.PAYMENT_CURRENCY || "myr",
+  resendApiKey: process.env.RESEND_API_KEY,
+  emailFrom: process.env.EMAIL_FROM || "",
+  emailCc: process.env.EMAIL_CC?.trim() || undefined,
+  emailTemplateId: process.env.EMAIL_TEMPLATE_ID || "",
+  timezone: process.env.TIMEZONE || "Asia/Kuala_Lumpur",
 }

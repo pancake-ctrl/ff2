@@ -24,6 +24,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
     "jsonwebtoken": "^9.0.3",
+    "resend": "^6.51.2",
     "stripe": "^22.5.0",
     "swagger-ui-express": "^5.0.1",
     "winston": "^3.19.0",
